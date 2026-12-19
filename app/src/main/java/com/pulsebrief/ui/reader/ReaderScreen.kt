@@ -219,7 +219,7 @@ fun ReaderScreen(
                     factory = { ctx ->
                         WebView(ctx).apply {
                             webViewClient = WebViewClient()
-                            settings.let { ws ->
+                            getSettings().let { ws ->
                                 @Suppress("SetJavaScriptEnabled")
                                 ws.javaScriptEnabled = true
                                 ws.domStorageEnabled = true
