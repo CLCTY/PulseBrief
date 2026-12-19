@@ -13,6 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.pulsebrief.domain.model.AiStrategy
 import com.pulsebrief.domain.model.AppSettings
 import com.pulsebrief.domain.model.ReaderTheme
+import com.pulsebrief.domain.model.WebSearchProvider
 import com.pulsebrief.ui.theme.AppAccentPalette
 import com.pulsebrief.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +32,10 @@ class SettingsStore(private val context: Context) {
         val GEMINI_BASE_URL = stringPreferencesKey("gemini_base_url")
         val GEMINI_MODEL = stringPreferencesKey("gemini_model")
         val GEMINI_GROUNDING = booleanPreferencesKey("gemini_grounding")
+        val SEARCH_PROVIDER = stringPreferencesKey("web_search_provider")
+        val SEARCH_KEY = stringPreferencesKey("web_search_key_enc")
+        val SEARCH_ENDPOINT = stringPreferencesKey("web_search_endpoint")
+        val SEARCH_MODEL = stringPreferencesKey("web_search_model")
         val AI_STRATEGY = stringPreferencesKey("ai_strategy")
         val DAILY_COUNT = intPreferencesKey("daily_count")
         val AUTO_UPDATE_ENABLED = booleanPreferencesKey("auto_update_enabled")
@@ -58,6 +63,11 @@ class SettingsStore(private val context: Context) {
             geminiBaseUrl = prefs[Keys.GEMINI_BASE_URL] ?: defaults.geminiBaseUrl,
             geminiModel = prefs[Keys.GEMINI_MODEL] ?: defaults.geminiModel,
             geminiSearchGrounding = prefs[Keys.GEMINI_GROUNDING] ?: defaults.geminiSearchGrounding,
+            webSearchProvider = prefs[Keys.SEARCH_PROVIDER]?.let { runCatching { WebSearchProvider.valueOf(it) }.getOrNull() }
+                ?: defaults.webSearchProvider,
+            webSearchApiKey = prefs[Keys.SEARCH_KEY]?.let { SecureCrypto.decrypt(it) } ?: "",
+            webSearchEndpoint = prefs[Keys.SEARCH_ENDPOINT] ?: defaults.webSearchEndpoint,
+            webSearchModel = prefs[Keys.SEARCH_MODEL] ?: defaults.webSearchModel,
             aiStrategy = prefs[Keys.AI_STRATEGY]?.let { runCatching { AiStrategy.valueOf(it) }.getOrNull() }
                 ?: defaults.aiStrategy,
             dailyArticleCount = prefs[Keys.DAILY_COUNT] ?: defaults.dailyArticleCount,
@@ -99,6 +109,10 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.GEMINI_BASE_URL] = s.geminiBaseUrl.trim().ifBlank { "https://generativelanguage.googleapis.com" }
             prefs[Keys.GEMINI_MODEL] = s.geminiModel.trim().ifBlank { "gemini-2.5-flash" }
             prefs[Keys.GEMINI_GROUNDING] = s.geminiSearchGrounding
+            prefs[Keys.SEARCH_PROVIDER] = s.webSearchProvider.name
+            prefs[Keys.SEARCH_KEY] = SecureCrypto.encrypt(s.webSearchApiKey.trim())
+            prefs[Keys.SEARCH_ENDPOINT] = s.webSearchEndpoint.trim()
+            prefs[Keys.SEARCH_MODEL] = s.webSearchModel.trim().ifBlank { "qwen-plus" }
             prefs[Keys.AI_STRATEGY] = s.aiStrategy.name
             prefs[Keys.DAILY_COUNT] = s.dailyArticleCount.coerceIn(5, 30)
             prefs[Keys.AUTO_UPDATE_ENABLED] = s.autoUpdateEnabled

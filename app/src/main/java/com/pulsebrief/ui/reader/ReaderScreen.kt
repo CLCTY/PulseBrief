@@ -30,9 +30,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MenuBook
@@ -260,28 +260,28 @@ fun ReaderScreen(
                                 style = MaterialTheme.typography.headlineLarge,
                                 color = textColor
                             )
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                                modifier = Modifier.fillMaxWidth()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f))
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = "AI 推荐理由：${currentArticle.aiReason}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = textColor
-                                    )
-                                }
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 3.dp)
+                                        .width(3.dp)
+                                        .height(16.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
+                                Text(
+                                    text = currentArticle.aiReason,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = textColor
+                                )
                             }
                             if (!currentArticle.imageUrl.isNullOrBlank()) {
                                 AsyncImage(
@@ -387,13 +387,13 @@ fun ReaderScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    imageVector = Icons.Rounded.ChatBubbleOutline,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "AI 伴读",
+                                    text = "伴读",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
@@ -459,7 +459,6 @@ fun ReaderScreen(
                     valueText = "${settings.readerFontSizeSp.toInt()} sp",
                     value = settings.readerFontSizeSp,
                     valueRange = 14f..24f,
-                    steps = 9,
                     onValueChange = { v ->
                         scope.launch { repository.updateSettings { it.copy(readerFontSizeSp = v) } }
                     }

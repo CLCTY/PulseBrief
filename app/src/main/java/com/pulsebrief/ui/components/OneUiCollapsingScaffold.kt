@@ -1,6 +1,7 @@
 package com.pulsebrief.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -11,12 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +26,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -37,41 +40,50 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 
 /**
- * Samsung One UI 9 style collapsing header with M3E spring snap physics:
- * - Expanded: Large centered title in viewing zone (~220dp) pushing cards into the thumb zone.
- * - Collapsed: Compact left-aligned title in a clean 60dp top bar with trailing actions.
+ * Samsung One UI 9 pull-to-expand header with Apple-style progressive blur:
+ * - Default state: Compact left-aligned title (56dp + status bar), matching One UI default.
+ * - Pull down at top: Smoothly expands into the large centered One UI viewing header (~204dp).
+ * - Content scrolls full-bleed BEHIND the header with progressive Gaussian blur (no harsh cutoff).
  */
 @Composable
 fun OneUiCollapsingScaffold(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    expandedHeight: Dp = 216.dp,
-    collapsedHeight: Dp = 60.dp,
+    collapsedHeight: Dp = 56.dp,
+    extraExpandHeight: Dp = 148.dp,
     navigationIcon: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (topContentPadding: Dp) -> Unit
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    val hazeState = LocalHazeState.current
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
-    val maxCollapsePx = remember(expandedHeight, collapsedHeight, density) {
-        with(density) { (expandedHeight - collapsedHeight).toPx().coerceAtLeast(1f) }
+    val maxExpandPx = remember(extraExpandHeight, density) {
+        with(density) { extraExpandHeight.toPx().coerceAtLeast(1f) }
     }
-    val offsetAnimatable = remember { Animatable(0f) }
+    // 0f = compact (default), maxExpandPx = expanded large centered title
+    val expandAnim = remember { Animatable(0f) }
 
-    val nestedScrollConnection = remember(maxCollapsePx) {
+    val nestedScrollConnection = remember(maxExpandPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 val delta = available.y
-                // Collapsing when scrolling up (delta < 0)
-                if (delta < 0f && offsetAnimatable.value > -maxCollapsePx) {
-                    val newOffset = (offsetAnimatable.value + delta).coerceIn(-maxCollapsePx, 0f)
-                    val consumed = newOffset - offsetAnimatable.value
-                    scope.launch { offsetAnimatable.snapTo(newOffset) }
+                // Collapse expanded header first when scrolling up
+                if (delta < 0f && expandAnim.value > 0f) {
+                    val target = (expandAnim.value + delta).coerceIn(0f, maxExpandPx)
+                    val consumed = target - expandAnim.value
+                    scope.launch { expandAnim.snapTo(target) }
                     return Offset(0f, consumed)
                 }
                 return Offset.Zero
@@ -83,24 +95,25 @@ fun OneUiCollapsingScaffold(
                 source: NestedScrollSource
             ): Offset {
                 val delta = available.y
-                // Expanding when scrolling down at the top of list (delta > 0)
-                if (delta > 0f && offsetAnimatable.value < 0f) {
-                    val newOffset = (offsetAnimatable.value + delta).coerceIn(-maxCollapsePx, 0f)
-                    val consumedY = newOffset - offsetAnimatable.value
-                    scope.launch { offsetAnimatable.snapTo(newOffset) }
+                // Pull down at the top of list to expand into large One UI header
+                if (delta > 0f && expandAnim.value < maxExpandPx) {
+                    val dampedDelta = delta * 0.72f
+                    val target = (expandAnim.value + dampedDelta).coerceIn(0f, maxExpandPx)
+                    val consumedY = target - expandAnim.value
+                    scope.launch { expandAnim.snapTo(target) }
                     return Offset(0f, consumedY)
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                val fraction = (-offsetAnimatable.value / maxCollapsePx).coerceIn(0f, 1f)
+                val fraction = (expandAnim.value / maxExpandPx).coerceIn(0f, 1f)
                 if (fraction > 0.02f && fraction < 0.98f) {
-                    val target = if (fraction >= 0.45f) -maxCollapsePx else 0f
-                    offsetAnimatable.animateTo(
+                    val target = if (fraction >= 0.42f) maxExpandPx else 0f
+                    expandAnim.animateTo(
                         targetValue = target,
                         animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            dampingRatio = 0.86f,
                             stiffness = Spring.StiffnessMediumLow
                         )
                     )
@@ -110,72 +123,110 @@ fun OneUiCollapsingScaffold(
         }
     }
 
-    val collapseFraction = (-offsetAnimatable.value / maxCollapsePx).coerceIn(0f, 1f)
-    val currentHeaderHeight = with(density) {
-        (expandedHeight.toPx() + offsetAnimatable.value).toDp().coerceAtLeast(collapsedHeight)
+    val expandFraction = (expandAnim.value / maxExpandPx).coerceIn(0f, 1f)
+    val currentExpandDp = with(density) { expandAnim.value.toDp() }
+    val headerVisualHeight = statusBarTop + collapsedHeight + currentExpandDp
+    // Extra feather zone below header for Apple-like progressive blur fade
+    val blurOverlayHeight = headerVisualHeight + 22.dp
+
+    val bgColor = MaterialTheme.colorScheme.background
+    val headerHazeStyle = remember(bgColor) {
+        HazeStyle(
+            backgroundColor = bgColor,
+            tint = HazeTint(bgColor.copy(alpha = 0.56f)),
+            blurRadius = 24.dp,
+            noiseFactor = 0.02f
+        )
     }
 
-    val expandedAlpha = (1f - collapseFraction * 1.9f).coerceIn(0f, 1f)
-    val expandedScale = 1f - collapseFraction * 0.12f
-    val collapsedAlpha = ((collapseFraction - 0.42f) / 0.58f).coerceIn(0f, 1f)
+    val compactAlpha = (1f - expandFraction * 1.9f).coerceIn(0f, 1f)
+    val expandedAlpha = ((expandFraction - 0.35f) / 0.65f).coerceIn(0f, 1f)
+    val expandedScale = 0.92f + expandFraction * 0.08f
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(bgColor)
             .nestedScroll(nestedScrollConnection)
     ) {
-        Column(
+        // 1. Full-bleed scrollable content (source for both top bar & bottom dock blur)
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars)
+                .hazeSource(state = hazeState)
         ) {
-            // Collapsing One UI 9 Header
+            content(headerVisualHeight + 6.dp)
+        }
+
+        // 2. Apple-style progressive blur top bar overlay
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(blurOverlayHeight)
+                .hazeEffect(state = hazeState, style = headerHazeStyle) {
+                    progressive = HazeProgressive.verticalGradient(
+                        startIntensity = 1f,
+                        endIntensity = 0f,
+                        easing = EaseOut
+                    )
+                }
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to bgColor.copy(alpha = 0.72f),
+                            0.62f to bgColor.copy(alpha = 0.34f),
+                            1.0f to Color.Transparent
+                        )
+                    )
+                )
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(currentHeaderHeight)
-                    .background(MaterialTheme.colorScheme.background)
+                    .height(headerVisualHeight)
+                    .padding(top = statusBarTop)
             ) {
-                // Expanded centered large title (Samsung One UI viewing area)
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 24.dp)
-                        .graphicsLayer {
-                            alpha = expandedAlpha
-                            scaleX = expandedScale
-                            scaleY = expandedScale
-                            translationY = -collapseFraction * 36f
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.displayMedium.copy(
-                            fontSize = 36.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!subtitle.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
+                // Expanded centered large title (revealed when pulling down)
+                if (expandFraction > 0.05f) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 24.dp)
+                            .graphicsLayer {
+                                alpha = expandedAlpha
+                                scaleX = expandedScale
+                                scaleY = expandedScale
+                                translationY = (1f - expandFraction) * 18f
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
                         Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = title,
+                            style = MaterialTheme.typography.displayMedium.copy(
+                                fontSize = 34.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (!subtitle.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
-                // Collapsed compact left-aligned top bar + persistent actions
+                // Compact left-aligned top bar (default state) + persistent trailing actions
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -187,34 +238,41 @@ fun OneUiCollapsingScaffold(
                     if (navigationIcon != null) {
                         navigationIcon()
                     }
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(start = if (navigationIcon != null) 4.dp else 4.dp)
+                            .padding(start = 4.dp)
                             .graphicsLayer {
-                                alpha = collapsedAlpha
-                                translationY = (1f - collapsedAlpha) * 10f
+                                alpha = compactAlpha
+                                translationY = expandFraction * 8f
                             }
-                    )
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         content = actions
                     )
                 }
-            }
-
-            // Main scrollable body
-            Box(modifier = Modifier.weight(1f)) {
-                content(8.dp)
             }
         }
     }

@@ -19,11 +19,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.ColorLens
@@ -31,10 +32,12 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NetworkCheck
-import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -65,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.pulsebrief.data.repository.PulseBriefRepository
 import com.pulsebrief.domain.model.AiStrategy
 import com.pulsebrief.domain.model.AppSettings
+import com.pulsebrief.domain.model.WebSearchProvider
 import com.pulsebrief.ui.components.OneUiCollapsingScaffold
 import com.pulsebrief.ui.components.OneUiGroupedCard
 import com.pulsebrief.ui.components.OneUiInsetDivider
@@ -88,6 +92,7 @@ fun SettingsScreen(
 
     var showDeepSeekDialog by remember { mutableStateOf(false) }
     var showGeminiDialog by remember { mutableStateOf(false) }
+    var showSearchDialog by remember { mutableStateOf(false) }
     var showStrategyDialog by remember { mutableStateOf(false) }
     var showRssDialog by remember { mutableStateOf(false) }
     var showInterestsDialog by remember { mutableStateOf(false) }
@@ -97,14 +102,13 @@ fun SettingsScreen(
     var showImportDialog by remember { mutableStateOf(false) }
     var testStatusText by remember { mutableStateOf<String?>(null) }
 
-    // One UI 9 style collapsing top bar ("设置" centered large -> left compact)
-    OneUiCollapsingScaffold(title = "设置") { _ ->
+    OneUiCollapsingScaffold(title = "设置") { topContentPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topContentPadding, bottom = 116.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Top Hero Status Card (inspired by Samsung One UI Account Card)
+            // Top Status Card (clean, native One UI feel without AI clichés)
             item(key = "engine_profile") {
                 OneUiGroupedCard {
                     Row(
@@ -115,13 +119,13 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "PulseBrief AI 引擎",
+                                text = "PulseBrief",
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(4.dp))
-                            val dsState = if (settings.deepSeekApiKey.isNotBlank()) "DeepSeek 已就绪" else "DeepSeek 未配置"
-                            val gmState = if (settings.geminiApiKey.isNotBlank()) "Gemini 已就绪" else "Gemini 未配置"
+                            val dsState = if (settings.deepSeekApiKey.isNotBlank()) "DeepSeek 已配置" else "DeepSeek 未配置"
+                            val gmState = if (settings.geminiApiKey.isNotBlank()) "Gemini 已配置" else "Gemini 未配置"
                             Text(
                                 text = "$dsState · $gmState",
                                 style = MaterialTheme.typography.bodySmall,
@@ -129,69 +133,56 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "累计消耗 Token：${settings.totalTokensUsed}",
+                                text = "联网检索：${settings.webSearchProvider.title} · 累计 Token ${settings.totalTokensUsed}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            MaterialTheme.colorScheme.primary,
-                                            MaterialTheme.colorScheme.tertiary
-                                        )
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp)
                             )
                         }
                     }
                 }
             }
 
-            // Group 1: AI APIs & Strategy
+            // Group 1: Model & Search APIs
             item(key = "group_ai") {
                 Column {
-                    OneUiSectionHeader("AI 模型与接口")
+                    OneUiSectionHeader("模型与联网搜索")
                     OneUiGroupedCard {
                         OneUiSettingsRow(
-                            icon = Icons.Rounded.Psychology,
+                            icon = Icons.Rounded.Memory,
                             iconTintBg = Color(0xFF2B7CF6),
-                            title = "DeepSeek API 配置",
+                            title = "DeepSeek 接口",
                             subtitle = if (settings.deepSeekApiKey.isNotBlank()) {
                                 "${settings.deepSeekModel} · Key 已加密存储"
                             } else {
-                                "点击填写 API Key 与自定义模型"
+                                "填写 API Key 与自定义模型"
                             },
                             onClick = { showDeepSeekDialog = true }
                         )
                         OneUiInsetDivider()
                         OneUiSettingsRow(
-                            icon = Icons.Rounded.AutoAwesome,
+                            icon = Icons.Rounded.Language,
                             iconTintBg = Color(0xFF5D5FEF),
-                            title = "Gemini API 配置",
+                            title = "Gemini 接口",
                             subtitle = if (settings.geminiApiKey.isNotBlank()) {
                                 "${settings.geminiModel} · 联网搜索${if (settings.geminiSearchGrounding) "开启" else "关闭"}"
                             } else {
-                                "点击填写 API Key（支持 Google 联网搜索）"
+                                "填写 API Key（支持 Google Search）"
                             },
                             onClick = { showGeminiDialog = true }
                         )
                         OneUiInsetDivider()
                         OneUiSettingsRow(
+                            icon = Icons.Rounded.TravelExplore,
+                            iconTintBg = Color(0xFF00897B),
+                            title = "联网搜索引擎（国内直连）",
+                            subtitle = settings.webSearchProvider.title,
+                            onClick = { showSearchDialog = true }
+                        )
+                        OneUiInsetDivider()
+                        OneUiSettingsRow(
                             icon = Icons.Rounded.Hub,
                             iconTintBg = Color(0xFF7C4DFF),
-                            title = "双模型协作策略",
+                            title = "模型协作策略",
                             subtitle = settings.aiStrategy.title,
                             onClick = { showStrategyDialog = true }
                         )
@@ -199,18 +190,21 @@ fun SettingsScreen(
                         OneUiSettingsRow(
                             icon = Icons.Rounded.NetworkCheck,
                             iconTintBg = Color(0xFF009688),
-                            title = "测试 API 连通性",
-                            subtitle = testStatusText ?: "同时检测 DeepSeek 与 Gemini 接口响应",
+                            title = "测试接口连通性",
+                            subtitle = testStatusText ?: "检测 DeepSeek、Gemini 与联网搜索响应",
                             onClick = {
                                 scope.launch {
                                     testStatusText = "正在检测接口连通性…"
                                     val ds = repository.testDeepSeek(settings)
                                     val gm = repository.testGemini(settings)
+                                    val ws = repository.testWebSearch(settings)
                                     testStatusText = buildString {
                                         append("DeepSeek: ")
                                         append(ds.fold({ it }, { it.message ?: "失败" }))
                                         append("\nGemini: ")
                                         append(gm.fold({ it }, { it.message ?: "失败" }))
+                                        append("\n联网搜索: ")
+                                        append(ws.fold({ it }, { it.message ?: "未启用" }))
                                     }
                                 }
                             }
@@ -257,7 +251,6 @@ fun SettingsScreen(
                             valueText = "${settings.dailyArticleCount} 篇",
                             value = settings.dailyArticleCount.toFloat(),
                             valueRange = 6f..24f,
-                            steps = 17,
                             onValueChange = { v ->
                                 scope.launch {
                                     repository.updateSettings { it.copy(dailyArticleCount = v.toInt()) }
@@ -268,10 +261,10 @@ fun SettingsScreen(
                 }
             }
 
-            // Group 3: Appearance & Motion (M3E + One UI 9)
+            // Group 3: Appearance & Motion
             item(key = "group_appearance") {
                 Column {
-                    OneUiSectionHeader("外观与 M3E 动效")
+                    OneUiSectionHeader("外观与交互")
                     OneUiGroupedCard {
                         OneUiSettingsRow(
                             icon = Icons.Rounded.DarkMode,
@@ -309,8 +302,8 @@ fun SettingsScreen(
                         OneUiSwitchRow(
                             icon = Icons.Rounded.Animation,
                             iconTintBg = Color(0xFF00ACC1),
-                            title = "M3E 弹性弹簧动效",
-                            subtitle = "开启为 Expressive 弹簧物理，关闭为 Standard 克制动效",
+                            title = "物理弹性动效",
+                            subtitle = "开启为柔和弹簧回弹，关闭为克制标准过渡",
                             checked = settings.expressiveMotion,
                             onCheckedChange = { enabled ->
                                 scope.launch { repository.updateSettings { it.copy(expressiveMotion = enabled) } }
@@ -415,12 +408,99 @@ fun SettingsScreen(
         )
     }
 
+    if (showSearchDialog) {
+        var selectedProvider by remember { mutableStateOf(settings.webSearchProvider) }
+        var searchKey by remember { mutableStateOf(settings.webSearchApiKey) }
+        var searchEndpoint by remember { mutableStateOf(settings.webSearchEndpoint) }
+        var searchModel by remember { mutableStateOf(settings.webSearchModel) }
+        AlertDialog(
+            onDismissRequest = { showSearchDialog = false },
+            title = { Text("联网搜索引擎配置") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WebSearchProvider.entries.forEach { provider ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    selectedProvider = provider
+                                    searchEndpoint = provider.defaultEndpoint
+                                }
+                                .padding(vertical = 4.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = selectedProvider == provider, onClick = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Column {
+                                Text(provider.title, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    provider.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    if (selectedProvider != WebSearchProvider.NONE && selectedProvider != WebSearchProvider.GEMINI) {
+                        OutlinedTextField(
+                            value = searchKey,
+                            onValueChange = { searchKey = it },
+                            label = { Text("Search API Key") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = searchEndpoint,
+                            onValueChange = { searchEndpoint = it },
+                            label = { Text("接口地址 (留空使用默认)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (selectedProvider == WebSearchProvider.QWEN) {
+                            OutlinedTextField(
+                                value = searchModel,
+                                onValueChange = { searchModel = it },
+                                label = { Text("通义千问模型名 (如 qwen-plus / qwen-max)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        repository.updateSettings {
+                            it.copy(
+                                webSearchProvider = selectedProvider,
+                                webSearchApiKey = searchKey,
+                                webSearchEndpoint = searchEndpoint,
+                                webSearchModel = searchModel
+                            )
+                        }
+                        showSearchDialog = false
+                    }
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { showSearchDialog = false }) { Text("取消") } }
+        )
+    }
+
     if (showStrategyDialog) {
         AlertDialog(
             onDismissRequest = { showStrategyDialog = false },
             title = { Text("双模型协作策略") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     AiStrategy.entries.forEach { strategy ->
                         Row(
                             modifier = Modifier
@@ -461,7 +541,10 @@ fun SettingsScreen(
             onDismissRequest = { showRssDialog = false },
             title = { Text("RSS 订阅源管理") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedTextField(
                         value = newName,
                         onValueChange = { newName = it },
@@ -584,7 +667,6 @@ fun SettingsScreen(
                             valueText = "%02d:00".format(hour.toInt()),
                             value = hour,
                             valueRange = 5f..22f,
-                            steps = 16,
                             onValueChange = { hour = it }
                         )
                     }

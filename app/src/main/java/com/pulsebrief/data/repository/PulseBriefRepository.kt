@@ -13,6 +13,7 @@ import com.pulsebrief.data.remote.ai.DeepSeekClient
 import com.pulsebrief.data.remote.ai.GeminiClient
 import com.pulsebrief.data.remote.extractor.ArticleExtractor
 import com.pulsebrief.data.remote.rss.RssFetcher
+import com.pulsebrief.data.remote.search.WebSearchClient
 import com.pulsebrief.domain.model.AiChatMessage
 import com.pulsebrief.domain.model.AiStrategy
 import com.pulsebrief.domain.model.AppSettings
@@ -22,6 +23,7 @@ import com.pulsebrief.domain.model.CandidateArticle
 import com.pulsebrief.domain.model.DailyBrief
 import com.pulsebrief.domain.model.HighlightNote
 import com.pulsebrief.domain.model.RssSource
+import com.pulsebrief.domain.model.WebSearchProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
@@ -34,7 +36,8 @@ class PulseBriefRepository(
     private val rssFetcher: RssFetcher,
     private val articleExtractor: ArticleExtractor,
     private val geminiClient: GeminiClient,
-    private val deepSeekClient: DeepSeekClient
+    private val deepSeekClient: DeepSeekClient,
+    private val webSearchClient: WebSearchClient
 ) {
     private val briefDao = database.dailyBriefDao()
     private val articleDao = database.articleDao()
@@ -86,6 +89,7 @@ class PulseBriefRepository(
 
     suspend fun testGemini(settings: AppSettings): Result<String> = geminiClient.testConnection(settings)
     suspend fun testDeepSeek(settings: AppSettings): Result<String> = deepSeekClient.testConnection(settings)
+    suspend fun testWebSearch(settings: AppSettings): Result<String> = webSearchClient.testConnection(settings)
 
     suspend fun toggleBookmark(articleId: String, current: Boolean) =
         articleDao.setBookmarked(articleId, !current)
@@ -184,9 +188,24 @@ class PulseBriefRepository(
         // Step 1: RSS fetch
         rawCandidates += rssFetcher.fetchSources(enabledSources, maxPerSource = 7)
 
-        // Step 2: Gemini Google Search Grounding (if enabled & key present)
+        // Step 2a: Domestic / External Web Search Provider (Bocha, Zhipu, Qwen, Tavily)
+        val hasDomesticSearch = settings.webSearchProvider != WebSearchProvider.NONE &&
+            settings.webSearchProvider != WebSearchProvider.GEMINI &&
+            settings.webSearchApiKey.isNotBlank()
+        if (hasDomesticSearch) {
+            runCatching {
+                rawCandidates += webSearchClient.searchDailyNews(
+                    settings = settings,
+                    topics = settings.interestTopics,
+                    count = 10
+                )
+            }
+        }
+
+        // Step 2b: Gemini Google Search Grounding (if enabled & key present)
         val shouldUseGeminiSearch = settings.geminiApiKey.isNotBlank() &&
-            settings.geminiSearchGrounding &&
+            (settings.webSearchProvider == WebSearchProvider.GEMINI ||
+                (settings.webSearchProvider == WebSearchProvider.NONE && settings.geminiSearchGrounding)) &&
             settings.aiStrategy != AiStrategy.DEEPSEEK_ONLY
         if (shouldUseGeminiSearch) {
             runCatching {
@@ -347,7 +366,8 @@ class PulseBriefRepository(
         val settings = settingsStore.getSettings()
         val safeSettings = if (includeApiKeys) settings else settings.copy(
             deepSeekApiKey = "",
-            geminiApiKey = ""
+            geminiApiKey = "",
+            webSearchApiKey = ""
         )
         val sources = rssDao.getAll().map { it.toDomain() }
         return AiJsonHelper.json.encodeToString(
@@ -365,7 +385,8 @@ class PulseBriefRepository(
         val current = settingsStore.getSettings()
         val merged = payload.settings.copy(
             deepSeekApiKey = payload.settings.deepSeekApiKey.ifBlank { current.deepSeekApiKey },
-            geminiApiKey = payload.settings.geminiApiKey.ifBlank { current.geminiApiKey }
+            geminiApiKey = payload.settings.geminiApiKey.ifBlank { current.geminiApiKey },
+            webSearchApiKey = payload.settings.webSearchApiKey.ifBlank { current.webSearchApiKey }
         )
         settingsStore.saveSettings(merged)
         rssDao.insertAll(payload.rssSources.map {

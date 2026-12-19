@@ -68,10 +68,10 @@ fun LibraryScreen(
     OneUiCollapsingScaffold(
         title = "归档与收藏",
         subtitle = "已收藏 ${bookmarked.size} 篇 · 摘录 ${highlights.size} 条"
-    ) { _ ->
+    ) { topContentPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 108.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topContentPadding, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "search_bar") {

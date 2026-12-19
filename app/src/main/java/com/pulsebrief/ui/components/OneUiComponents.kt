@@ -3,8 +3,10 @@ package com.pulsebrief.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -13,9 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,21 +36,32 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+
+val LocalHazeState = compositionLocalOf { HazeState() }
 
 /**
- * One UI 9 style grouped settings / info card:
- * 26dp rounded corners, crisp surfaceContainerLowest container on soft background.
+ * One UI 9 style grouped settings / info card.
  */
 @Composable
 fun OneUiGroupedCard(
@@ -64,21 +79,15 @@ fun OneUiGroupedCard(
     }
 }
 
-/**
- * Inset hairline divider matching Samsung One UI settings cards.
- */
 @Composable
 fun OneUiInsetDivider(startIndentDp: Int = 68) {
     HorizontalDivider(
         modifier = Modifier.padding(start = startIndentDp.dp, end = 20.dp),
-        thickness = 0.7.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        thickness = 0.65.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     )
 }
 
-/**
- * One UI 9 settings row with colorful circular icon badge.
- */
 @Composable
 fun OneUiSettingsRow(
     icon: ImageVector,
@@ -108,7 +117,7 @@ fun OneUiSettingsRow(
                 imageVector = icon,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
         }
         Spacer(modifier = Modifier.width(16.dp))
@@ -147,7 +156,7 @@ fun OneUiSettingsRow(
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -184,8 +193,8 @@ fun OneUiSectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp)
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)
     )
 }
 
@@ -195,7 +204,6 @@ fun OneUiWideSliderRow(
     valueText: String,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
-    steps: Int = 0,
     onValueChange: (Float) -> Unit
 ) {
     Column(
@@ -219,12 +227,12 @@ fun OneUiWideSliderRow(
                 color = MaterialTheme.colorScheme.primary
             )
         }
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Slider(
             value = value,
             onValueChange = onValueChange,
             valueRange = valueRange,
-            steps = steps,
+            steps = 0,
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.primary,
                 activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -242,7 +250,8 @@ data class FloatingNavItem(
 )
 
 /**
- * M3E × One UI 9 floating pill bottom navigation bar.
+ * Apple-grade frosted glass floating dock with a smoothly gliding spring capsule indicator.
+ * Fixed balanced tab slots prevent layout jumps and deliver silky 120fps motion.
  */
 @Composable
 fun M3eFloatingNavBar(
@@ -251,84 +260,132 @@ fun M3eFloatingNavBar(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val hazeState = LocalHazeState.current
+    val haptic = LocalHapticFeedback.current
+    val selectedIndex = items.indexOfFirst { it.route == selectedRoute }.coerceAtLeast(0)
+
+    val slotWidth = 86.dp
+    val dockPadding = 6.dp
+    val dockHeight = 62.dp
+    val totalWidth = slotWidth * items.size + dockPadding * 2
+
+    val indicatorOffset by animateDpAsState(
+        targetValue = slotWidth * selectedIndex,
+        animationSpec = spring(
+            dampingRatio = 0.78f,
+            stiffness = 420f
+        ),
+        label = "dockIndicatorSlide"
+    )
+
+    val surfaceBase = MaterialTheme.colorScheme.surfaceContainerLowest
+    val dockHazeStyle = remember(surfaceBase) {
+        HazeStyle(
+            backgroundColor = surfaceBase,
+            tint = HazeTint(surfaceBase.copy(alpha = 0.68f)),
+            blurRadius = 24.dp,
+            noiseFactor = 0.02f
+        )
+    }
+    val rimBrush = Brush.verticalGradient(
+        listOf(
+            Color.White.copy(alpha = 0.55f),
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+        )
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(bottom = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
+        Box(
             modifier = Modifier
+                .width(totalWidth)
+                .height(dockHeight)
                 .shadow(
-                    elevation = 10.dp,
-                    shape = RoundedCornerShape(32.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.10f),
-                    spotColor = Color.Black.copy(alpha = 0.14f)
-                ),
-            shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.96f),
-            tonalElevation = 2.dp
+                    elevation = 14.dp,
+                    shape = RoundedCornerShape(31.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.12f),
+                    spotColor = Color.Black.copy(alpha = 0.16f)
+                )
+                .clip(RoundedCornerShape(31.dp))
+                .hazeEffect(state = hazeState, style = dockHazeStyle)
+                .border(0.8.dp, rimBrush, RoundedCornerShape(31.dp))
+                .padding(dockPadding)
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            // Smoothly gliding spring capsule indicator
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(slotWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(25.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f))
+            )
+
+            // Fixed-width tab slots (no layout thrashing)
+            Row(modifier = Modifier.fillMaxWidth()) {
                 items.forEach { item ->
                     val selected = item.route == selectedRoute
-                    val bgColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            Color.Transparent
-                        },
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "navBg"
-                    )
                     val contentColor by animateColorAsState(
                         targetValue = if (selected) {
                             MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        label = "navContent"
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "dockColor"
                     )
-                    val horizontalPadding by animateDpAsState(
-                        targetValue = if (selected) 20.dp else 14.dp,
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.06f else 0.96f,
                         animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            dampingRatio = 0.72f,
                             stiffness = Spring.StiffnessMedium
                         ),
-                        label = "navPad"
+                        label = "dockScale"
                     )
 
-                    Row(
+                    Column(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(bgColor)
+                            .width(slotWidth)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(25.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { onSelect(item.route) }
-                            .padding(horizontal = horizontalPadding, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (!selected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(item.route)
+                                }
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
                         Icon(
                             imageVector = if (selected) item.selectedIcon else item.icon,
                             contentDescription = item.label,
                             tint = contentColor,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier
+                                .size(21.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
                         )
-                        if (selected) {
-                            Text(
-                                text = item.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = contentColor,
-                                maxLines = 1
-                            )
-                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = contentColor,
+                            maxLines = 1
+                        )
                     }
                 }
             }

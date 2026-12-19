@@ -7,6 +7,7 @@ import com.pulsebrief.data.remote.ai.DeepSeekClient
 import com.pulsebrief.data.remote.ai.GeminiClient
 import com.pulsebrief.data.remote.extractor.ArticleExtractor
 import com.pulsebrief.data.remote.rss.RssFetcher
+import com.pulsebrief.data.remote.search.WebSearchClient
 import com.pulsebrief.data.repository.PulseBriefRepository
 import com.pulsebrief.worker.DailyBriefScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +30,7 @@ class AppContainer(application: Application) {
     val articleExtractor: ArticleExtractor = ArticleExtractor(httpClient)
     val geminiClient: GeminiClient = GeminiClient(httpClient)
     val deepSeekClient: DeepSeekClient = DeepSeekClient(httpClient)
+    val webSearchClient: WebSearchClient = WebSearchClient(httpClient)
 
     val repository: PulseBriefRepository = PulseBriefRepository(
         database = database,
@@ -36,7 +38,8 @@ class AppContainer(application: Application) {
         rssFetcher = rssFetcher,
         articleExtractor = articleExtractor,
         geminiClient = geminiClient,
-        deepSeekClient = deepSeekClient
+        deepSeekClient = deepSeekClient,
+        webSearchClient = webSearchClient
     )
 }
 
