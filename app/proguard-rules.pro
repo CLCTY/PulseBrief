@@ -1,0 +1,5 @@
+-keepattributes Signature
+-keepattributes *Annotation*
+-keep class com.pulsebrief.data.remote.ai.** { *; }
+-keep class com.pulsebrief.domain.model.** { *; }
+-dontwarn org.jsoup.**
