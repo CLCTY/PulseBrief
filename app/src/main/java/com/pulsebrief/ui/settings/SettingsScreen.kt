@@ -566,18 +566,31 @@ fun SettingsScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    TextButton(
-                        enabled = newName.isNotBlank() && newUrl.startsWith("http"),
-                        onClick = {
-                            scope.launch {
-                                repository.addRssSource(newName, newUrl, newCat)
-                                newName = ""
-                                newUrl = ""
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        TextButton(
+                            enabled = newName.isNotBlank() && newUrl.startsWith("http"),
+                            onClick = {
+                                scope.launch {
+                                    repository.addRssSource(newName, newUrl, newCat)
+                                    newName = ""
+                                    newUrl = ""
+                                }
                             }
-                        }
-                    ) { Text("+ 添加订阅源") }
+                        ) { Text("+ 添加订阅源") }
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    repository.resetToVerifiedRssSources()
+                                    Toast.makeText(context, "已补充最新权威订阅源", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        ) { Text("同步权威源") }
+                    }
 
-                    rssSources.take(10).forEach { src ->
+                    rssSources.forEach { src ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically

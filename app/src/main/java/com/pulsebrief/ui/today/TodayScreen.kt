@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -84,7 +85,9 @@ fun TodayScreen(
     var isGenerating by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showIssuePicker by remember { mutableStateOf(false) }
-    var briefExpanded by remember { mutableStateOf(true) }
+    var briefExpanded by remember(currentBrief?.dateKey, currentBrief?.generatedBy) {
+        mutableStateOf(currentBrief != null && !currentBrief!!.generatedBy.contains("RSS"))
+    }
 
     LaunchedEffect(Unit) {
         repository.ensureDefaultRssSources()
@@ -309,50 +312,71 @@ private fun NowBriefCard(
             .fillMaxWidth()
             .animateContentSize(
                 animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    dampingRatio = 0.85f,
                     stiffness = Spring.StiffnessMediumLow
                 )
             ),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-        tonalElevation = 1.dp
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)),
+        shadowElevation = 0.5.dp
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(
+            modifier = Modifier
+                .clickable { onToggleExpand() }
+                .padding(horizontal = 18.dp, vertical = 16.dp)
+        ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onToggleExpand() },
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.5.dp)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "每日简报",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "· ${brief.generatedBy}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "每日简报",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = brief.generatedBy,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+                        text = brief.headline,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = if (expanded) 3 else 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    contentDescription = if (expanded) "收起" else "展开",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = brief.headline,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-
             AnimatedVisibility(visible = expanded && brief.summaryPoints.isNotEmpty()) {
                 Column(
-                    modifier = Modifier.padding(top = 12.dp),
+                    modifier = Modifier.padding(start = 15.dp, top = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     brief.summaryPoints.forEachIndexed { idx, point ->
@@ -362,14 +386,14 @@ private fun NowBriefCard(
                         ) {
                             Text(
                                 text = "${idx + 1}.",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.width(22.dp)
+                                modifier = Modifier.width(20.dp)
                             )
                             Text(
                                 text = point,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f)
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -451,8 +475,10 @@ private fun HeroArticleCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
-                AiReasonPill(reason = article.aiReason, provider = article.aiProvider)
+                if (article.aiReason.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    AiReasonPill(reason = article.aiReason, provider = article.aiProvider)
+                }
 
                 Spacer(modifier = Modifier.height(12.dp))
                 ArticleMetaFooter(
@@ -546,8 +572,10 @@ private fun StandardArticleCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
-            AiReasonPill(reason = article.aiReason, provider = article.aiProvider)
+            if (article.aiReason.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                AiReasonPill(reason = article.aiReason, provider = article.aiProvider)
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
             ArticleMetaFooter(

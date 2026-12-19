@@ -260,28 +260,30 @@ fun ReaderScreen(
                                 style = MaterialTheme.typography.headlineLarge,
                                 color = textColor
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f))
-                                    .padding(14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Box(
+                            if (currentArticle.aiReason.isNotBlank()) {
+                                Row(
                                     modifier = Modifier
-                                        .padding(top = 3.dp)
-                                        .width(3.dp)
-                                        .height(16.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(MaterialTheme.colorScheme.primary)
-                                )
-                                Text(
-                                    text = currentArticle.aiReason,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = textColor
-                                )
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f))
+                                        .padding(14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(top = 3.dp)
+                                            .width(3.dp)
+                                            .height(16.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    )
+                                    Text(
+                                        text = currentArticle.aiReason,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = textColor
+                                    )
+                                }
                             }
                             if (!currentArticle.imageUrl.isNullOrBlank()) {
                                 AsyncImage(

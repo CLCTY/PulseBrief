@@ -49,9 +49,12 @@ class PulseBriefRepository(
     fun todayDateKey(): String = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
 
     suspend fun ensureDefaultRssSources() {
-        if (rssDao.count() == 0) {
-            rssDao.insertAll(PulseBriefDatabase.defaultRssSources)
-        }
+        // Insert any missing verified authoritative sources (existing URLs are ignored by unique index)
+        rssDao.insertAll(PulseBriefDatabase.defaultRssSources)
+    }
+
+    suspend fun resetToVerifiedRssSources() {
+        rssDao.insertAll(PulseBriefDatabase.defaultRssSources)
     }
 
     fun observeAllBriefs(): Flow<List<DailyBrief>> =
@@ -299,8 +302,8 @@ class PulseBriefRepository(
                     category = src.category,
                     imageUrl = src.imageUrl,
                     summary = src.snippet.ifBlank { "点击进入阅读页查看完整正文内容。" },
-                    aiReason = "来自订阅源「${src.sourceName}」最新更新（配置 AI Key 后可解锁深度策展）",
-                    aiProvider = "RSS 直连",
+                    aiReason = "",
+                    aiProvider = "RSS",
                     score = (95 - idx * 3).coerceAtLeast(60),
                     readMinutes = 4,
                     publishedAt = src.publishedAt,
@@ -311,12 +314,12 @@ class PulseBriefRepository(
             briefEntity = DailyBriefEntity(
                 dateKey = dateKey,
                 issueNumber = issueNum,
-                headline = "已聚合 ${entities.size} 篇最新订阅文章",
+                headline = "今日已聚合 ${entities.size} 篇精选订阅",
                 summaryPointsSerialized = listOf(
-                    "当前为 RSS 实时聚合模式，涵盖 ${entities.map { it.sourceName }.distinct().take(4).joinToString("、")} 等来源",
-                    "前往「设置 → AI 引擎」填入 DeepSeek 或 Gemini API Key，即可自动生成中文摘要、推荐理由与深度简报"
+                    "来源涵盖 ${entities.map { it.sourceName }.distinct().take(5).joinToString("、")} 等",
+                    "前往「设置」填入 DeepSeek 或 Gemini API Key，可自动生成中文摘要与深度解读"
                 ).joinToString("\n"),
-                generatedBy = "本地 RSS 引擎",
+                generatedBy = "RSS 实时聚合",
                 createdAt = now
             )
         }
